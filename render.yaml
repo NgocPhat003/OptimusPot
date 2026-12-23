@@ -1,0 +1,11 @@
+# Render Blueprint: one cron job that builds the Dockerfile and runs main.py daily.
+services:
+  - type: cron
+    name: kestrel-sync
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    schedule: "0 19 * * *" # 19:00 UTC = 02:00 Vietnam time
+    plan: starter
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false # secret: Render asks for the value, it is never stored in this file
