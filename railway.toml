@@ -1,0 +1,10 @@
+# Railway: build the Dockerfile and run main.py once a day as a cron job.
+# The API key is a service variable set in the Railway dashboard, not here.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+cronSchedule = "0 19 * * *" # 19:00 UTC = 02:00 Vietnam time
+restartPolicyType = "NEVER" # the job exits when done; do not restart it
