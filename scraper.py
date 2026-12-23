@@ -1,5 +1,6 @@
 """Fetch support articles from the public Zendesk Help Center API and save them as Markdown."""
 
+import hashlib
 import logging
 import re
 from pathlib import Path
@@ -163,17 +164,32 @@ def article_filename(article):
     return article["html_url"].rsplit("/", 1)[-1] + ".md"
 
 
-def save_articles(articles, folder=ARTICLES_DIR):
+def article_to_document(article):
+    """One article as the uploader and the delta check use it.
+
+    content_hash covers the generated Markdown, so a change in the article
+    or in our converter both count as an update.
+    """
+    markdown = article_to_markdown(article)
+    return {
+        "article_id": str(article["id"]),
+        "updated_at": article["updated_at"],
+        "filename": article_filename(article),
+        "markdown": markdown,
+        "content_hash": hashlib.sha256(markdown.encode("utf-8")).hexdigest(),
+    }
+
+
+def save_documents(documents, folder=ARTICLES_DIR):
     """Write one Markdown file per article, replacing the files of the previous run."""
     folder.mkdir(exist_ok=True)
     for old_file in folder.glob("*.md"):
         old_file.unlink()
-    for article in articles:
-        path = folder / article_filename(article)
-        path.write_text(article_to_markdown(article), encoding="utf-8")
-    log.info("wrote %d Markdown files to %s/", len(articles), folder)
+    for doc in documents:
+        (folder / doc["filename"]).write_text(doc["markdown"], encoding="utf-8")
+    log.info("wrote %d Markdown files to %s/", len(documents), folder)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    save_articles(fetch_articles())
+    save_documents([article_to_document(article) for article in fetch_articles()])
