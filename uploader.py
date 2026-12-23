@@ -37,7 +37,8 @@ def make_client():
     """Gemini client. API_KEY is accepted too, for `docker run -e API_KEY=...`.
 
     Rate limits (429) and temporary server errors are retried with backoff,
-    which matters on the free tier.
+    which matters on the free tier. Each request times out after 2 minutes,
+    so a stuck connection fails (and is retried) instead of hanging the run.
     """
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("API_KEY")
     if not api_key:
@@ -45,7 +46,8 @@ def make_client():
     retry = types.HttpRetryOptions(
         attempts=6, initial_delay=2, max_delay=60, http_status_codes=[429, 500, 502, 503, 504]
     )
-    return genai.Client(api_key=api_key, http_options=types.HttpOptions(retry_options=retry))
+    http_options = types.HttpOptions(timeout=120_000, retry_options=retry)
+    return genai.Client(api_key=api_key, http_options=http_options)
 
 
 def get_or_create_store(client, store_name=None):
