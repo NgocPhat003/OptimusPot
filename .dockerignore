@@ -1,0 +1,10 @@
+# keys stay out of the image: pass them with -e at run time
+.env
+.env.*
+
+.git
+.venv
+__pycache__
+.pytest_cache
+articles
+last_run.json
