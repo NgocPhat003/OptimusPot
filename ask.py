@@ -24,11 +24,19 @@ MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
 ARTICLE_URL_PREFIX = "https://support.optisigns.com/hc/en-us/articles/"
 
 
-def ask(client, store_name, question):
-    """Return (answer text, URLs of the articles the answer was retrieved from)."""
+def ask(client, store_name, question, history=()):
+    """Return (answer text, URLs of the articles the answer was retrieved from).
+
+    history: earlier turns as {"role": "user" | "model", "text": ...}, oldest
+    first, so follow-up questions keep their context.
+    """
+    contents = [
+        types.Content(role=turn["role"], parts=[types.Part(text=turn["text"])]) for turn in history
+    ]
+    contents.append(types.Content(role="user", parts=[types.Part(text=question)]))
     response = client.models.generate_content(
         model=MODEL,
-        contents=question,
+        contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
             tools=[types.Tool(file_search=types.FileSearch(file_search_store_names=[store_name]))],

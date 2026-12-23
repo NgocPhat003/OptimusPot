@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OptiBot</title>
+<style>
+  :root {
+    --accent: #0f9f8f;
+    --accent-dark: #0b7d71;
+    --bg: #eef2f4;
+    --card: #ffffff;
+    --bot: #f1f4f6;
+    --text: #1d2730;
+    --muted: #66737f;
+    --border: #dde3e8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .chat {
+    width: min(720px, 100vw); height: min(860px, 100vh);
+    display: flex; flex-direction: column;
+    background: var(--card); border-radius: 16px; overflow: hidden;
+    box-shadow: 0 12px 40px rgba(20, 40, 60, .12);
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 16px 20px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dark)); color: #fff;
+  }
+  .avatar {
+    width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(255, 255, 255, .2); font-weight: 700;
+  }
+  header h1 { margin: 0; font-size: 17px; }
+  header p { margin: 0; font-size: 13px; opacity: .85; }
+  #log { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; overflow-wrap: anywhere; }
+  .user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .bot { align-self: flex-start; background: var(--bot); border-bottom-left-radius: 4px; }
+  .bot p { margin: 0 0 8px; } .bot p:last-child { margin-bottom: 0; }
+  .bot ul, .bot ol { margin: 4px 0 8px; padding-left: 20px; }
+  .bot a { color: var(--accent-dark); }
+  .error { background: #fdecec; color: #9b1c1c; }
+  .sources { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+  .sources a { display: block; color: var(--accent-dark); text-decoration: none; }
+  .sources a:hover { text-decoration: underline; }
+  .welcome { color: var(--muted); }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .suggestions button {
+    border: 1px solid var(--border); background: #fff; color: var(--text);
+    padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .suggestions button:hover { border-color: var(--accent); color: var(--accent-dark); }
+  .typing span {
+    display: inline-block; width: 7px; height: 7px; margin: 0 2px; border-radius: 50%;
+    background: var(--muted); animation: blink 1.2s infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  form { display: flex; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--border); }
+  textarea {
+    flex: 1; resize: none; max-height: 120px; padding: 10px 12px; font: inherit;
+    border: 1px solid var(--border); border-radius: 10px; outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+  button.send {
+    padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button.send:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+<main class="chat">
+  <header>
+    <div class="avatar" aria-hidden="true">OB</div>
+    <div>
+      <h1>OptiBot</h1>
+      <p>Answers from the OptiSigns help center, with article links</p>
+    </div>
+  </header>
+
+  <section id="log" aria-live="polite">
+    <div class="msg bot welcome">
+      <p>Hi, I'm OptiBot. Ask me anything about OptiSigns.</p>
+      <div class="suggestions">
+        <button type="button">How do I add a YouTube video?</button>
+        <button type="button">How do I set up a Raspberry Pi player?</button>
+        <button type="button">How do I schedule content?</button>
+      </div>
+    </div>
+  </section>
+
+  <form id="form">
+    <textarea id="question" rows="1" maxlength="1000" placeholder="Type your question…" aria-label="Question"></textarea>
+    <button class="send" type="submit">Send</button>
+  </form>
+</main>
+
+<script>
+const log = document.getElementById("log");
+const form = document.getElementById("form");
+const input = document.getElementById("question");
+const sendButton = form.querySelector("button");
+const history = [];  // {role: "user" | "model", text}, sent back for follow-up questions
+
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Small Markdown subset: paragraphs, bullet and numbered lists, **bold**, links.
+// Everything is escaped first, and only http(s) URLs become links.
+function inline(text) {
+  const links = [];
+  const keep = html => `\u0000${links.push(html) - 1}\u0000`;
+  const anchor = (url, label) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  text = escapeHtml(text)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => keep(anchor(url, label)))
+    .replace(/https?:\/\/[^\s<)\]]+/g, url => keep(anchor(url, url)))
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  return text.replace(/\u0000(\d+)\u0000/g, (_, i) => links[i]);
+}
+
+function renderMarkdown(markdown) {
+  const html = [];
+  let list = null;
+  const closeList = () => { if (list) { html.push(`</${list}>`); list = null; } };
+  for (const line of markdown.split("\n")) {
+    const bullet = line.match(/^\s*[*-]\s+(.*)/);
+    const numbered = line.match(/^\s*\d+[.)]\s+(.*)/);
+    const item = bullet || numbered;
+    if (item) {
+      const type = bullet ? "ul" : "ol";
+      if (list !== type) { closeList(); html.push(`<${type}>`); list = type; }
+      html.push(`<li>${inline(item[1])}</li>`);
+    } else {
+      closeList();
+      if (line.trim()) html.push(`<p>${inline(line)}</p>`);
+    }
+  }
+  closeList();
+  return html.join("");
+}
+
+function addMessage(className, html) {
+  const div = document.createElement("div");
+  div.className = `msg ${className}`;
+  div.innerHTML = html;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  return div;
+}
+
+async function send(question) {
+  question = question.trim();
+  if (!question || sendButton.disabled) return;
+  addMessage("user", escapeHtml(question));
+  input.value = "";
+  sendButton.disabled = true;
+  const typing = addMessage("bot typing", "<span></span><span></span><span></span>");
+  // The free tier can take up to a minute; say so instead of looking stuck.
+  const slowNote = setTimeout(() => typing.insertAdjacentHTML("beforeend",
+    ' <small style="color: var(--muted)">Still searching the help center…</small>'), 15000);
+
+  try {
+    const response = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, history }),
+    });
+    const data = await response.json();
+    typing.remove();
+    if (!response.ok) throw new Error(data.error || "Something went wrong.");
+
+    let html = renderMarkdown(data.answer || "");
+    if (data.sources && data.sources.length) {
+      html += `<div class="sources">Sources${data.sources.map(url =>
+        `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url.split("/").pop().replace(/^\d+-/, "").replace(/-/g, " "))}</a>`
+      ).join("")}</div>`;
+    }
+    addMessage("bot", html);
+    history.push({ role: "user", text: question }, { role: "model", text: data.answer || "" });
+  } catch (error) {
+    typing.remove();
+    addMessage("bot error", escapeHtml(error.message));
+  } finally {
+    clearTimeout(slowNote);
+    sendButton.disabled = false;
+    input.focus();
+  }
+}
+
+form.addEventListener("submit", event => { event.preventDefault(); send(input.value); });
+input.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(input.value); }
+});
+document.querySelectorAll(".suggestions button").forEach(button =>
+  button.addEventListener("click", () => send(button.textContent)));
+</script>
+</body>
+</html>

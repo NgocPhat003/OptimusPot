@@ -11,6 +11,7 @@ pip install -r requirements-dev.txt
 copy .env.sample .env                              # then set GEMINI_API_KEY in .env
 python main.py                                     # one sync run: scrape, upload the delta, log counts
 python ask.py "How do I add a YouTube video?"      # ask OptiBot
+python app.py                                      # chat UI on http://127.0.0.1:8000 (localhost only)
 pytest                                             # 26 offline tests
 ```
 Docker: `docker build -t kestrel-sync .` then `docker run --rm -e API_KEY=... kestrel-sync` runs one sync and exits 0.
