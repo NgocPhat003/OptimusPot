@@ -39,14 +39,15 @@ number is computed with tiktoken using the same window (approximate: Gemini's to
 ## Daily job and logs
 [Railway](https://railway.com) cron job from [railway.toml](railway.toml): builds the Dockerfile, runs
 `main.py` daily at `0 19 * * *` UTC (02:00 Vietnam time), `GEMINI_API_KEY` set as a service variable.
-Railway logs need a login, so here are the last run and the schedule:
+Railway logs need a login, so here are the schedule and the scheduled run of 24 Dec 2026, which found one
+article edited upstream and re-uploaded only that one (`added=0 updated=1 skipped=398`):
 
 ![Railway run log](docs/railway-logs.png) ![Railway cron schedule](docs/railway-schedule.png)
 
 ## Assistant
 The AI Studio Playground offers no File Search tool (only Google Search, URL context, code execution…),
 so OptiBot is configured through the API in [ask.py](ask.py): the system prompt verbatim, `gemini-3.5-flash`,
-File Search on our store. Answer to "How do I add a YouTube video?":
+File Search on our store. Answer to "How do I add a YouTube video?" in the local chat UI ([app.py](app.py)):
 
 ![OptiBot answer with Article URL](docs/assistant-answer.png)
 
